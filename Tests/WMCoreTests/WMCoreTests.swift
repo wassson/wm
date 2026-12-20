@@ -52,8 +52,20 @@ import Testing
         #expect(result.config == Config())
         #expect(result.config.gapsIn == 2)
         #expect(result.config.gapsOut == 2)
-        #expect(result.config.workspaceCount == 9)
-        #expect(result.config.bindings.count == 58)
+        #expect(result.config.workspaceCount == 10)
+        #expect(result.config.bindings.count == 42)
+        #expect(result.config.bindings.contains(KeyBinding(chord: KeyChord(modifiers: [.command], keyCode: 0x1D), action: .workspace(10))))
+        #expect(result.config.bindings.contains(KeyBinding(chord: KeyChord(modifiers: [.command, .shift], keyCode: 0x1D), action: .moveToWorkspace(10))))
+        for binding in result.config.bindings {
+            switch binding.action {
+            case .workspace:
+                #expect(binding.chord.modifiers == [.command])
+            case .moveToWorkspace:
+                #expect(binding.chord.modifiers == [.command, .shift])
+            default:
+                break
+            }
+        }
     }
 
     @Test func emptyFileUsesDefaults() throws {
@@ -108,16 +120,22 @@ import Testing
 
     @Test func invalidValuesThrow() {
         #expect(throws: ConfigError.self) { try Config.parse("[general]\ngaps_in = -1") }
-        #expect(throws: ConfigError.self) { try Config.parse("[general]\nworkspaces = 10") }
+        #expect(throws: ConfigError.self) { try Config.parse("[general]\nworkspaces = 0") }
+        #expect(throws: ConfigError.self) { try Config.parse("[general]\nworkspaces = 11") }
         #expect(throws: ConfigError.self) { try Config.parse("[border]\nactive_color = \"blue\"") }
         #expect(throws: ConfigError.self) { try Config.parse("[binds]\n\"hyper+1\" = \"workspace 1\"") }
-        #expect(throws: ConfigError.self) { try Config.parse("[binds]\n\"alt+1\" = \"workspace 10\"") }
+        #expect(throws: ConfigError.self) { try Config.parse("[binds]\n\"alt+1\" = \"workspace 11\"") }
         #expect(throws: ConfigError.self) { try Config.parse("[binds]\n\"alt+1\" = \"workspace 1\"\n\"option+1\" = \"workspace 2\"") }
     }
 
     @Test func parsesActions() {
         #expect(Action(parsing: "workspace 3") == .workspace(3))
+        #expect(Action(parsing: "workspace 0") == .workspace(10))
+        #expect(Action(parsing: "workspace 10") == .workspace(10))
+        #expect(Action(parsing: "workspace 11") == nil)
         #expect(Action(parsing: "movetoworkspace 8") == .moveToWorkspace(8))
+        #expect(Action(parsing: "movetoworkspace 0") == .moveToWorkspace(10))
+        #expect(Action(parsing: "movetoworkspace 10") == .moveToWorkspace(10))
         #expect(Action(parsing: "swap Up") == .swap(.up))
         #expect(Action(parsing: "togglefloat") == .toggleFloat)
         #expect(Action(parsing: "movesplit right") == .moveSplit(.right))
@@ -205,6 +223,11 @@ import Testing
         #expect(Set(pips).count == n)
         #expect(pips.allSatisfy { (0...2).contains($0.column) && (0...2).contains($0.row) })
     }
+
+    @Test func workspaceTenIsBlank() {
+        #expect(Domino.pips(for: 10).isEmpty)
+        #expect(Domino.pips(for: 0).isEmpty)
+    }
 }
 
 @Suite struct BorderGeometryTests {
@@ -262,7 +285,7 @@ import Testing
 }
 
 @Suite struct DisplayAssignmentTests {
-    @Test func externalDisplaysComeFirst() {
+    @Test func externalDisplayComesFirst() {
         #expect(DisplayAssignment.order(builtIn: [true, false]) == [1, 0])
         #expect(DisplayAssignment.order(builtIn: [false, true]) == [0, 1])
         #expect(DisplayAssignment.order(builtIn: [true]) == [0])
@@ -270,16 +293,22 @@ import Testing
     }
 
     @Test func oddOnPrimaryEvenOnSecondary() {
-        #expect((1...9).map { DisplayAssignment.display(for: $0, displayCount: 2) } == [0, 1, 0, 1, 0, 1, 0, 1, 0])
-        #expect((1...9).allSatisfy { DisplayAssignment.display(for: $0, displayCount: 1) == 0 })
+        #expect((1...10).map { DisplayAssignment.display(for: $0, displayCount: 2) } == [0, 1, 0, 1, 0, 1, 0, 1, 0, 1])
+        #expect((1...10).allSatisfy { DisplayAssignment.display(for: $0, displayCount: 1) == 0 })
     }
 
     @Test func visibleWorkspacesPerDisplay() {
+        // Default workspace is still 1 (and 2 on a second display).
+        #expect(DisplayAssignment.visible(previous: [:], displayCount: 1, workspaceCount: 10) == [0: 1])
+        #expect(DisplayAssignment.visible(previous: [:], displayCount: 2, workspaceCount: 10) == [0: 1, 1: 2])
         // Connecting a second display: the primary keeps 3, the secondary shows 2.
-        #expect(DisplayAssignment.visible(previous: [0: 3], displayCount: 2, workspaceCount: 9) == [0: 3, 1: 2])
+        #expect(DisplayAssignment.visible(previous: [0: 3], displayCount: 2, workspaceCount: 10) == [0: 3, 1: 2])
+        // Workspace 10 stays on the secondary display when valid.
+        #expect(DisplayAssignment.visible(previous: [0: 1, 1: 10], displayCount: 2, workspaceCount: 10) == [0: 1, 1: 10])
+        #expect(DisplayAssignment.visible(previous: [0: 1, 1: 10], displayCount: 2, workspaceCount: 9) == [0: 1, 1: 2])
         // Disconnecting: an even workspace can't stay on the only display.
-        #expect(DisplayAssignment.visible(previous: [0: 4, 1: 6], displayCount: 1, workspaceCount: 9) == [0: 4])
-        #expect(DisplayAssignment.visible(previous: [0: 3, 1: 6], displayCount: 1, workspaceCount: 9) == [0: 3])
+        #expect(DisplayAssignment.visible(previous: [0: 4, 1: 6], displayCount: 1, workspaceCount: 10) == [0: 4])
+        #expect(DisplayAssignment.visible(previous: [0: 3, 1: 6], displayCount: 1, workspaceCount: 10) == [0: 3])
         // Fewer workspaces than displays.
         #expect(DisplayAssignment.visible(previous: [:], displayCount: 2, workspaceCount: 1) == [0: 1])
     }

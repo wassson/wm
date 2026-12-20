@@ -25,7 +25,9 @@ public enum Action: Hashable, Sendable {
 
         switch command {
         case "workspace", "movetoworkspace":
-            guard let arg, let n = Int(arg), (1...Config.maxWorkspaces).contains(n) else { return nil }
+            guard let arg, let raw = Int(arg) else { return nil }
+            let n = raw == 0 ? Config.maxWorkspaces : raw
+            guard (1...Config.maxWorkspaces).contains(n) else { return nil }
             self = command == "workspace" ? .workspace(n) : .moveToWorkspace(n)
         case "focus", "swap":
             guard let arg, let dir = Direction(rawValue: arg) else { return nil }
@@ -154,13 +156,13 @@ public struct RGBA: Hashable, Sendable {
 // MARK: - Config
 
 public struct Config: Equatable, Sendable {
-    public static let maxWorkspaces = 9
+    public static let maxWorkspaces = 10
 
     /// Pixels between adjacent tiled windows.
     public var gapsIn: Double = 2
     /// Pixels between tiled windows and the edges of the screen.
     public var gapsOut: Gaps = 2
-    /// Number of workspaces, 1...9.
+    /// Number of workspaces, 1...10 (workspace 0 is an alias for 10).
     public var workspaceCount: Int = Config.maxWorkspaces
     /// How far one keypress moves a divider, as a fraction of the space it divides.
     public var resizeStep: Double = 0.05
@@ -169,15 +171,18 @@ public struct Config: Equatable, Sendable {
     /// Bundle identifiers whose windows always float.
     public var floatingApps: [String] = ["com.apple.systempreferences"]
 
-    public var borderEnabled = true
+    public var borderEnabled = false
     public var borderWidth: Double = 2
     public var borderRadius: Double = 14
     /// Bottom corners of a window sitting in the display's bottom corners follow
     /// the display's own rounded corners.
     public var matchDisplayCorners = true
+    /// Points added to the display's corner radius when matching it. The panel's corner
+    /// isn't a true circular arc, so the reported radius reads slightly too tight.
+    public var displayCornerAdjust = 2.0
     /// Per-app overrides of `borderRadius`, keyed by lowercased app name or bundle ID.
     public var appBorderRadius: [String: Double] = [:]
-    public var activeBorderColor = RGBA(red: 0x89 / 255, green: 0xB4 / 255, blue: 0xFA / 255)
+    public var activeBorderColor = RGBA(red: 0x9A / 255, green: 0x9A / 255, blue: 0x9A / 255, alpha: 0x66 / 255)
 
     public var bindings: [KeyBinding] = Config.defaultBindings
 
@@ -231,6 +236,7 @@ extension Config {
                     case "width": c.borderWidth = try number(v, name, min: 0, max: 50)
                     case "radius": c.borderRadius = try number(v, name, min: 0, max: 100)
                     case "match_display_corners": c.matchDisplayCorners = try bool(v, name)
+                    case "display_corner_adjust": c.displayCornerAdjust = try number(v, name, min: -50, max: 50)
                     case "app_radius":
                         guard let apps = v.table else {
                             throw ConfigError("[border.app_radius] must be a table of \"App Name\" = radius")
@@ -357,7 +363,7 @@ extension Config {
     gaps_in = 2       # pixels between adjacent windows
     gaps_out = 2      # pixels between windows and the screen edges; a number, or
                       # [top, right, bottom, left] e.g. [0, 2, 2, 2]
-    workspaces = 9    # number of workspaces (1-9)
+    workspaces = 10   # number of workspaces (1-10; 0 is workspace 10)
     launch_at_login = false   # start wm when you log in (shows under Login Items)
     resize_step = 0.05        # how far each movesplit keypress moves a divider (5%)
     # Bundle IDs of apps whose windows float instead of tiling.
@@ -365,13 +371,14 @@ extension Config {
     floating_apps = ["com.apple.systempreferences"]
 
     [border]
-    enabled = true
+    enabled = false
     width = 2
     radius = 14                 # window corner radius the border wraps around
     # Windows tucked into the display's bottom-left/right corners get a border that
     # follows the display's own rounded corner instead.
     match_display_corners = true
-    active_color = "#89b4fa"    # "#rrggbb" or "#rrggbbaa"
+    display_corner_adjust = 2   # points added to the display's radius for those corners
+    active_color = "#9a9a9a66"    # "#rrggbb" or "#rrggbbaa"
 
     # Per-app window corner radius, for apps rounder or squarer than "radius".
     # Keys are app names or bundle IDs.
@@ -386,26 +393,6 @@ extension Config {
     #              (DIR is left, right, up or down)
     # Defining this section replaces all default bindings.
     [binds]
-    "alt+1" = "workspace 1"
-    "alt+2" = "workspace 2"
-    "alt+3" = "workspace 3"
-    "alt+4" = "workspace 4"
-    "alt+5" = "workspace 5"
-    "alt+6" = "workspace 6"
-    "alt+7" = "workspace 7"
-    "alt+8" = "workspace 8"
-    "alt+9" = "workspace 9"
-
-    "alt+shift+1" = "movetoworkspace 1"
-    "alt+shift+2" = "movetoworkspace 2"
-    "alt+shift+3" = "movetoworkspace 3"
-    "alt+shift+4" = "movetoworkspace 4"
-    "alt+shift+5" = "movetoworkspace 5"
-    "alt+shift+6" = "movetoworkspace 6"
-    "alt+shift+7" = "movetoworkspace 7"
-    "alt+shift+8" = "movetoworkspace 8"
-    "alt+shift+9" = "movetoworkspace 9"
-
     "alt+h" = "focus left"
     "alt+j" = "focus down"
     "alt+k" = "focus up"
@@ -428,6 +415,7 @@ extension Config {
     "cmd+7" = "workspace 7"
     "cmd+8" = "workspace 8"
     "cmd+9" = "workspace 9"
+    "cmd+0" = "workspace 10"
 
     "cmd+shift+1" = "movetoworkspace 1"
     "cmd+shift+2" = "movetoworkspace 2"
@@ -438,6 +426,7 @@ extension Config {
     "cmd+shift+7" = "movetoworkspace 7"
     "cmd+shift+8" = "movetoworkspace 8"
     "cmd+shift+9" = "movetoworkspace 9"
+    "cmd+shift+0" = "movetoworkspace 10"
 
     "cmd+left" = "focus left"
     "cmd+down" = "focus down"

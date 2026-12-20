@@ -9,6 +9,7 @@ public struct Pip: Hashable, Sendable {
 }
 
 /// Standard domino pip arrangements, used for the menu bar workspace indicator.
+/// Workspace 10 (key 0) is shown as a blank domino face (0 pips).
 public enum Domino {
     public static func pips(for value: Int) -> [Pip] {
         let center = Pip(1, 1)
@@ -25,6 +26,7 @@ public enum Domino {
         case 7: return corners + sides + [center]
         case 8: return corners + sides + [Pip(1, 0), Pip(1, 2)]
         case 9: return corners + sides + [Pip(1, 0), Pip(1, 2), center]
+        case 0, 10: return []
         default: return []
         }
     }

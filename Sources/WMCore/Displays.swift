@@ -1,9 +1,10 @@
 import CoreGraphics
 
 /// How workspaces map onto displays. Displays are indexed in `order` (external displays
-/// first, built-in last), and workspaces are dealt out round-robin: with a laptop and one
-/// external display, odd workspaces go to the external display and even ones to the
-/// laptop. Each display always shows one of its own workspaces.
+/// first, then built-in), and workspaces are dealt out round-robin: with a laptop and
+/// one external display, odd workspaces go to the external display and even ones to the
+/// laptop. With only the laptop connected, it gets all workspaces. Each display always
+/// shows one of its own workspaces.
 public enum DisplayAssignment {
     /// Display indices in assignment order: external displays first, then built-in ones,
     /// otherwise keeping the system's order (primary first).

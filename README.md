@@ -3,7 +3,7 @@
 A small tiling window manager for macOS, in the spirit of Hyprland:
 
 - **Dwindle auto-layout**: each new window splits the remaining space along its longer side.
-- **Up to 9 workspaces**, shown in the menu bar as a domino face (1–9 pips).
+- **Up to 10 workspaces**, shown in the menu bar as a domino face (1–9 pips, blank for 10).
 - **Configurable gaps**: 2px around and between windows by default.
 - **Active window border** drawn in the gap around the focused window.
 - **Hot-reloaded config** at `~/.config/wm/config.toml` (created with defaults on first launch).
@@ -29,13 +29,12 @@ update. `CODESIGN_IDENTITY` overrides the identity used.
 
 | Keys | Action |
 | --- | --- |
-| `⌥1` … `⌥9` | switch to workspace |
-| `⌥⇧1` … `⌥⇧9` | move focused window to workspace |
 | `⌥H/J/K/L` | focus left / down / up / right |
 | `⌥⇧H/J/K/L` | swap with neighbour |
 | `⌥⇧Space` | toggle floating |
 | `⌥⇧R` | reload config |
-| `⌘1` … `⌘9` | switch to workspace |
+| `⌘1` … `⌘9`, `⌘0` | switch to workspace (`0` is workspace 10) |
+| `⌘⇧1` … `⌘⇧9`, `⌘⇧0` | move focused window to workspace |
 | `⌘←/↓/↑/→` | focus left / down / up / right |
 | `⌘⇧←/↓/↑/→` | swap with neighbour |
 
@@ -52,8 +51,8 @@ tiled window onto another tile swaps the two; anywhere else it snaps back into p
 
 ## Multiple displays
 
-With an external display connected, odd workspaces live on the external display and even
-workspaces on the MacBook's built-in display, and each display shows one of its workspaces at a
+With an external display connected, odd workspaces live on the external display and
+even workspaces on the MacBook's built-in display, and each display shows one of its workspaces at a
 time. Switching to a workspace only changes its own display. Focus keys move across displays. With
 more displays, workspaces are dealt out round-robin.
 

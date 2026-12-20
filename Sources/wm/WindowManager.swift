@@ -47,14 +47,6 @@ private let axCallback: AXObserverCallback = { _, element, notification, refcon 
     MainActor.assumeIsolated { wm.handle(name, element: element) }
 }
 
-/// Tracks windows via the Accessibility API, assigns them to workspaces, tiles the
-/// active workspace with the dwindle layout and draws the focus border.
-///
-/// macOS has no public API for creating Spaces, so (like AeroSpace) inactive
-/// workspaces are emulated by parking their windows just off a corner of their display.
-///
-/// Each display shows one workspace at a time (odd workspaces on an external display,
-/// even ones on a second display). `activeWorkspace` is the visible one with focus.
 struct DisplayStatus: Equatable {
     let name: String
     let workspace: Int
@@ -68,6 +60,14 @@ struct WorkspaceStatus: Equatable {
     let occupied: Set<Int>
 }
 
+/// Tracks windows via the Accessibility API, assigns them to workspaces, tiles the
+/// active workspace with the dwindle layout and draws the focus border.
+///
+/// macOS has no public API for creating Spaces, so (like AeroSpace) inactive
+/// workspaces are emulated by parking their windows just off a corner of their display.
+///
+/// Each display shows one workspace at a time (odd workspaces on the external display,
+/// even ones on the built-in display). `activeWorkspace` is the visible one with focus.
 @MainActor
 final class WindowManager {
     private(set) var config: Config
@@ -90,6 +90,11 @@ final class WindowManager {
 
     /// Focus changes during a workspace switch shouldn't trigger "follow focus".
     private var suppressFollowUntil = Date.distantPast
+    /// When an app last quit or a window on a visible workspace closed. macOS then activates
+    /// some other app on its own, which mustn't drag you to that app's workspace.
+    private var departedAt = Date.distantPast
+    /// A pending "follow focus" switch, held briefly to see whether a departure caused it.
+    private var followTask: Task<Void, Never>?
     /// Move/resize events caused by our own layout shouldn't trigger a snap-back.
     private var ignoreMovesUntil = Date.distantPast
     private var snapBackTask: Task<Void, Never>?
@@ -342,6 +347,7 @@ final class WindowManager {
         case kAXUIElementDestroyedNotification:
             // The element is already dead, so its window ID can't be queried; match by identity.
             if let w = windows.values.first(where: { CFEqual($0.element, element) }) {
+                if isVisible(w.workspace) { departedAt = Date() }
                 untrack(w.id)
                 layout()
                 focusDidChange(followAcrossWorkspaces: false)
@@ -440,6 +446,7 @@ final class WindowManager {
     }
 
     private func removeApp(_ pid: pid_t) {
+        departedAt = Date()
         observers[pid] = nil
         let ids = windows.values.filter { $0.pid == pid }.map(\.id)
         guard !ids.isEmpty else { return }
@@ -639,8 +646,7 @@ final class WindowManager {
             // Like Hyprland: activating a window elsewhere (Cmd-Tab, Dock) jumps to its workspace.
             // Finder is excluded because clicking the desktop activates it.
             if followAcrossWorkspaces, Date() >= suppressFollowUntil, w.bundleID != "com.apple.finder" {
-                lastFocused[w.workspace] = w.id
-                switchToWorkspace(w.workspace)
+                scheduleFollow(to: w.id)
             }
             return
         }
@@ -651,6 +657,28 @@ final class WindowManager {
         }
         lastFocused[activeWorkspace] = w.id
         updateBorder(for: w)
+    }
+
+    /// Switch to the workspace of the window focus moved to, unless an app quit or a visible
+    /// window closed around then: that activation is macOS picking the next app, not you, so
+    /// stay on this workspace (empty or not) and hand focus to Finder (the desktop) rather
+    /// than leave keys going to a window parked off-screen.
+    private func scheduleFollow(to id: CGWindowID) {
+        let requested = Date()
+        followTask?.cancel()
+        followTask = Task { @MainActor [weak self] in
+            // Termination and window-destroyed notifications land within tens of ms of the
+            // activation they cause, on either side of it.
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled, let self else { return }
+            guard let w = self.focusedManagedWindow(), w.id == id, !self.isVisible(w.workspace) else { return }
+            if self.departedAt >= requested.addingTimeInterval(-0.3) {
+                NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate(options: [])
+                return
+            }
+            self.lastFocused[w.workspace] = w.id
+            self.switchToWorkspace(w.workspace)
+        }
     }
 
     private func updateBorder(for target: ManagedWindow? = nil) {
@@ -668,7 +696,8 @@ final class WindowManager {
             screenFrame: screen.map(Geometry.fullFrame) ?? .null,
             windowRadius: config.borderRadius(bundleID: w.bundleID, appName: w.appName),
             borderWidth: config.borderWidth,
-            displayRadius: config.matchDisplayCorners ? displayCornerRadii[displayIndex(for: w.workspace)] : nil,
+            displayRadius: config.matchDisplayCorners
+                ? displayCornerRadii[displayIndex(for: w.workspace)].map { $0 + config.displayCornerAdjust } : nil,
             proximity: max(config.gapsOut.bottom, config.gapsOut.left, config.gapsOut.right) + 2
         )
         border.show(around: Geometry.flip(frame), width: config.borderWidth,
